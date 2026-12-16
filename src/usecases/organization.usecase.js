@@ -5,6 +5,7 @@ import Board from "../models/board.model.js";
 import Section from "../models/section.model.js";
 import Issue from "../models/issue.model.js";
 import Comment from "../models/comment.model.js";
+import { deleteMessagesForBoards } from "./messageCleanup.helper.js";
 import {
   requireActiveAdminMembership,
   requireActiveMembership,
@@ -177,6 +178,7 @@ export const deleteOrganization = async ({ userId, organizationId }) => {
         .select("_id")
         .session(session);
       const boardIds = boards.map((board) => board._id);
+      await deleteMessagesForBoards(boardIds, session);
 
       const sections = await Section.find({ boardId: { $in: boardIds } })
         .select("_id")
@@ -208,7 +210,12 @@ export const deleteOrganization = async ({ userId, organizationId }) => {
 
       await Board.deleteMany({ organizationId }).session(session);
       await Membership.deleteMany({ organizationId }).session(session);
-      await Organization.deleteOne({ _id: organizationId }).session(session);
+      const organizationDeletion = await Organization.deleteOne({
+        _id: organizationId,
+      }).session(session);
+      if (organizationDeletion.deletedCount !== 1) {
+        throw new UseCaseError("Organization not found", 404);
+      }
     });
   } finally {
     await session.endSession();
