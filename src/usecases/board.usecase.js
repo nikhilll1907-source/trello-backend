@@ -3,6 +3,7 @@ import Board from "../models/board.model.js";
 import Section from "../models/section.model.js";
 import Issue from "../models/issue.model.js";
 import Comment from "../models/comment.model.js";
+import Message from "../models/message.model.js";
 import {
   requireActiveAdminMembership,
   requireActiveMembership,
@@ -124,6 +125,8 @@ export const deleteBoard = async ({ userId, boardId }) => {
     );
 
     await session.withTransaction(async () => {
+      await Message.deleteMany({ boardId: board._id }, { session });
+
       const sections = await Section.find({ boardId })
         .select("_id")
         .session(session);
@@ -147,7 +150,12 @@ export const deleteBoard = async ({ userId, boardId }) => {
       }
 
       await Section.deleteMany({ boardId }).session(session);
-      await Board.deleteOne({ _id: boardId }).session(session);
+      const boardDeletion = await Board.deleteOne({ _id: board._id }).session(
+        session
+      );
+      if (boardDeletion.deletedCount !== 1) {
+        throw new UseCaseError("Board not found", 404);
+      }
     });
   } finally {
     await session.endSession();
